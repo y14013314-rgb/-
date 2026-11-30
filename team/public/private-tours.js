@@ -87,8 +87,8 @@
      }catch(error){status.textContent=error.message;}finally{busy=false;byId('tools').inert=false;upload.value='';}};
    }
   }
-  if(page==='@overview'&&!['tags','copy','film','ending'].includes(section)){
-   const groups=dest?['popular','deep','other','cities']:[section];
+  if(page==='@overview'&&!['tags','copy','cities','film','ending'].includes(section)){
+   const groups=dest?['popular','deep','other']:[section];
    if(section==='popular')edit.append(node('p','热门目的地只展示前 6 张，不设展开按钮。排在第 7 位及以后的卡片仍可在地区索引找到。'));
    if(section==='other')edit.append(node('p','地区索引也会自动收录热门和深度目的地。要修改所属地区，请选择该目的地 → 封面与介绍。'));
    ordered(edit,names[section],layout[section],choices,groups.map(id=>[names[id],layout[id]]),section==='deep'?3:undefined);
