@@ -44,13 +44,17 @@
   const tours=Object.values(data.tours).map(item=>[item.id,`${item.group} · ${item.localName?item.localName+' · ':''}${item.title}`]),choices=items.map(item=>[item.id,item.title]);
   const pages=[['@overview','总览页'],...choices,['@new','＋ 新建资料']],page=selected[key]||'@overview';byId('page').replaceChildren(...pages.map(([id,label])=>new Option(label,id)));byId('page').value=page;
   const names={popular:'热门目的地（默认展示前 6 张）',deep:'深度目的地（默认展示前 3 张）',other:'仅在按地区探索展示',themes:'主题卡片（官网展示前 6 张）',series:'系列卡片',tags:'行程筛选标签',info:'封面与介绍',experiences:'代表性体验',tours:'关联行程',create:'新建资料'};
-  names.copy='总览标题与文案';names.hero='详情首屏与按钮';
+  names.cities='首页导航城市';names.copy='总览标题与文案';names.hero='详情首屏与按钮';
   Object.assign(names,{schedule:'路线与每日行程',film:'视频栏目',ending:'页底规划邀请'});
-  const sections=page==='@overview'?(dest?['popular','deep','other']:style?['themes']:['series','tags']):page==='@new'?['create']:dest?['info','experiences','tours']:['info','tours'];
+  const sections=page==='@overview'?(dest?['popular','deep','other','cities']:style?['themes']:['series','tags']):page==='@new'?['create']:dest?['info','experiences','tours']:['info','tours'];
   if(page==='@overview')sections.push('copy');else if(page!=='@new'&&(dest||style))sections.push('hero');
   if(page==='@overview'||page!=='@new'&&(dest||style)){if(page!=='@overview')sections.push('schedule');sections.push('film','ending');}
   const section=sections.includes(selected.section)?selected.section:sections[0];byId('section').replaceChildren(...sections.map(id=>new Option(names[id],id)));byId('section').value=section;
   const edit=box(names[section]),item=items.find(record=>record.id===page);
+  if(section==='cities'){
+   field(edit,layout,'cityNames','城市英文名（每行一个）',true);
+   edit.append(node('p','使用目的地名称或线路站点中的英文拼写。发布后，各栏目仅展示有对应内容的城市。'));
+  }
   if(section==='copy'){
    const labels={title:'页面标题',intro:'页面简介',popular:'热门目的地标题',deep:'深度目的地标题',region:'地区索引标题',themes:'主题栏标题',collections:'系列栏标题',journeys:'行程栏标题'};
    for(const key of Object.keys(layout.overviews[area]).filter(key=>key in labels))field(edit,layout.overviews[area],key,labels[key],key==='intro');
@@ -84,7 +88,7 @@
    }
   }
   if(page==='@overview'&&!['tags','copy','film','ending'].includes(section)){
-   const groups=dest?['popular','deep','other']:[section];
+   const groups=dest?['popular','deep','other','cities']:[section];
    if(section==='popular')edit.append(node('p','热门目的地只展示前 6 张，不设展开按钮。排在第 7 位及以后的卡片仍可在地区索引找到。'));
    if(section==='other')edit.append(node('p','地区索引也会自动收录热门和深度目的地。要修改所属地区，请选择该目的地 → 封面与介绍。'));
    ordered(edit,names[section],layout[section],choices,groups.map(id=>[names[id],layout[id]]),section==='deep'?3:undefined);
@@ -106,7 +110,7 @@
   }
   if(section==='tags'&&tours.length){const filter=edit,pick=select(tours,selected.filter||tours[0][0],'选择行程');filter.append(pick);pick.onchange=()=>{selected.filter=pick.value;draw();};for(const [facet,values] of Object.entries(data.facets)){const group=node('fieldset');group.append(node('legend',({visit:'访华经历',length:'假期长度',interest:'旅行兴趣',season:'适合季节'})[facet]));for(const value of values){const label=node('label',value),input=node('input');input.type='checkbox';input.checked=layout.tags[pick.value]?.[facet].includes(value)||false;input.onchange=()=>{const tags=layout.tags[pick.value]??=Object.fromEntries(Object.keys(data.facets).map(key=>[key,[]]));tags[facet]=input.checked?[...tags[facet],value]:tags[facet].filter(tag=>tag!==value);changed();};label.prepend(input);group.append(label);}filter.append(group);}}
   byId('page').onchange=()=>{selected[key]=byId('page').value;selected.section=null;draw();};byId('section').onchange=()=>{selected.section=byId('section').value;draw();};
-  const preview=new URL('/private-china-tours/'+area+'/'+(item&&(dest||style)?item.id+'/':''),location.origin);preview.searchParams.set('layout-preview','1');if(item&&!dest&&!style)preview.searchParams.set('collection',item.id);if(dest&&page==='@overview')preview.hash=section==='other'?'by-region':section;byId('preview').href=preview.href;byId('publish').disabled=dirty||!data.canPublish||!data.revision;
+  const preview=new URL('/private-china-tours/'+area+'/'+(item&&(dest||style)?item.id+'/':''),location.origin);preview.searchParams.set('layout-preview','1');if(item&&!dest&&!style)preview.searchParams.set('collection',item.id);if(section==='cities')preview.searchParams.set('city-nav-preview','1');else if(dest&&page==='@overview')preview.hash=section==='other'?'by-region':section;byId('preview').href=preview.href;byId('publish').disabled=dirty||!data.canPublish||!data.revision;
  }
  async function api(body){const result=await fetch('/api/team/private-layout',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const json=await result.json();if(!result.ok)throw new Error(json.error||'载入失败');return json;}
  async function write(action){if(busy||action==='publish'&&!confirm('将已保存的三个栏目布局一起发布到官网？'))return;busy=true;byId('tools').inert=true;try{const result=await api({action,revision:data.revision,...action==='save'?{layout}:{}});data.revision=result.revision;dirty=false;draw();status.textContent=action==='save'?'草稿已保存，尚未发布。':'已发布。';}catch(error){status.textContent=error.message;}finally{busy=false;byId('tools').inert=false;}}

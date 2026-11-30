@@ -1,7 +1,45 @@
 'use strict';
 {
  const menu=document.querySelector('.private-menu');
- if(menu){document.addEventListener('click',event=>{if(!menu.contains(event.target))menu.open=false;});document.addEventListener('keydown',event=>{if(event.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus();}});}
+ if(menu){
+  const cityList=menu.querySelector('.city-nav-list');
+  const desktop=matchMedia('(min-width:1151px) and (hover:hover)');
+  if(cityList){
+   const summaries=[menu.firstElementChild,...cityList.querySelectorAll('.city-nav-trigger')];
+   for(const summary of summaries){
+    let hoverTimer;
+    summary.addEventListener('pointerenter',event=>{
+     if(!desktop.matches||event.pointerType!=='mouse')return;
+     const current=cityList.querySelector('details[open]');
+     // Allow a diagonal pointer path across a neighbouring row into the open panel.
+     if(current&&current!==summary.parentElement&&summary.parentElement!==menu)
+      hoverTimer=setTimeout(()=>{summary.parentElement.open=true;},160);
+     else summary.parentElement.open=true;
+    });
+    summary.addEventListener('pointerleave',()=>clearTimeout(hoverTimer));
+    summary.addEventListener('click',event=>{
+     if(desktop.matches&&event.detail&&summary.parentElement.open)event.preventDefault();
+    });
+   }
+   cityList.addEventListener('focusin',event=>{
+    if(desktop.matches&&event.target.matches('.city-nav-trigger:focus-visible'))event.target.parentElement.open=true;
+   });
+   menu.addEventListener('pointerleave',event=>{
+    if(desktop.matches&&event.pointerType==='mouse'&&!menu.querySelector(':focus-visible'))menu.open=false;
+   });
+   menu.addEventListener('focusout',event=>{if(event.relatedTarget&&!menu.contains(event.relatedTarget))menu.open=false;});
+   menu.addEventListener('toggle',()=>{if(!menu.open){const group=cityList.querySelector('details[open]');if(group)group.open=false;}});
+   document.getElementById('menu-toggle')?.addEventListener('click',()=>{menu.open=false;});
+  }
+  document.addEventListener('click',event=>{if(!menu.contains(event.target))menu.open=false;});
+  document.addEventListener('keydown',event=>{
+   if(event.key!=='Escape'||!menu.open)return;
+   const group=cityList?.querySelector('details[open]');
+   const target=group||menu;
+   target.querySelector('summary').focus();
+   target.open=false;
+  });
+ }
 }
 
 const regionPanel = document.getElementById('by-region');

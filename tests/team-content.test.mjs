@@ -293,17 +293,19 @@ test('image upload permission, byte limits and public image response',async()=>{
  const p=structuredClone(seed);p.image.src=url;validateProduct(p);
 });
 
-test('image upload works past 400 images and stops at 800',async()=>{
+test('image uploads past 800 photos share an atomic byte budget',async()=>{
  const {env,sql,token}=await setup();
  const bytes=readFileSync(new URL('../public/assets/trains/baiyun-salon.webp',import.meta.url));
- const seedImages=(first,last)=>sql.prepare("WITH RECURSIVE numbers(n) AS (SELECT ? UNION ALL SELECT n+1 FROM numbers WHERE n<?) INSERT INTO media SELECT 'seed-'||n,X'00','editor',0 FROM numbers").run(first,last);
  const send=()=>upload({env,request:new Request(env.SITE_URL+'/api/team/upload',{method:'POST',headers:{Origin:env.SITE_URL,'Content-Type':'image/webp',Cookie:cookieName+'='+token},body:bytes})});
- seedImages(1,400);
+ sql.exec("WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n<800) INSERT INTO media SELECT 'seed-'||n,X'00','editor',0 FROM numbers");
  assert.equal((await send()).status,200);
- seedImages(401,798);
- assert.equal((await send()).status,200);
- assert.equal((await send()).status,409);
- assert.equal(sql.prepare('SELECT count(*) AS total FROM media').get().total,800);
+ const used=sql.prepare('SELECT sum(length(data)) AS bytes FROM media').get().bytes;
+ // Represent one large fixture by its byte length to avoid allocating 450 MB in the test.
+ sql.function('length',data=>typeof data==='string'?Number(data):data.byteLength);
+ sql.prepare("INSERT INTO media VALUES ('large-fixture',?,'editor',0)").run(String(450_000_000-used-bytes.length));
+ const uploads=await Promise.all([send(),send()]);
+ assert.deepEqual(uploads.map(result=>result.status).sort(),[200,409]);
+ assert.equal(sql.prepare('SELECT sum(length(data)) AS bytes FROM media').get().bytes,450_000_000);
 });
 
 test('catalog products and homepage keep drafts separate and render escaped updates',async()=>{
