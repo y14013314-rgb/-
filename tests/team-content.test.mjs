@@ -300,12 +300,13 @@ test('image uploads past 800 photos share an atomic byte budget',async()=>{
  sql.exec("WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n<800) INSERT INTO media SELECT 'seed-'||n,X'00','editor',0 FROM numbers");
  assert.equal((await send()).status,200);
  const used=sql.prepare('SELECT sum(length(data)) AS bytes FROM media').get().bytes;
- // Represent one large fixture by its byte length to avoid allocating 450 MB in the test.
+ // Represent one large fixture by its byte length to avoid allocating the full library in the test.
  sql.function('length',data=>typeof data==='string'?Number(data):data.byteLength);
- sql.prepare("INSERT INTO media VALUES ('large-fixture',?,'editor',0)").run(String(450_000_000-used-bytes.length));
+ sql.prepare("INSERT INTO media VALUES ('large-fixture',?,'editor',0)").run(String(480_000_000-used-bytes.length));
  const uploads=await Promise.all([send(),send()]);
  assert.deepEqual(uploads.map(result=>result.status).sort(),[200,409]);
- assert.equal(sql.prepare('SELECT sum(length(data)) AS bytes FROM media').get().bytes,450_000_000);
+ assert.match((await uploads.find(result=>result.status===409).json()).error,/480 MB/);
+ assert.equal(sql.prepare('SELECT sum(length(data)) AS bytes FROM media').get().bytes,480_000_000);
 });
 
 test('catalog products and homepage keep drafts separate and render escaped updates',async()=>{
