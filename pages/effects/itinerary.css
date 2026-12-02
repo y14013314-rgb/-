@@ -1,0 +1,32 @@
+.itinerary-days {
+  display: flex;
+  gap: .25rem;
+  overflow-x: auto;
+  padding: .25rem;
+  border-block: 1px solid #d4dbcf;
+  background: #f8f8f2;
+  scrollbar-width: thin;
+}
+.itinerary-days > :is(a, button) {
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-height: 44px;
+  padding: 0 .75rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #254b3f;
+  font: 600 .85rem/1.25 system-ui, sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.itinerary-days > :is([aria-current], [aria-pressed=true]) { border-color: #396657; background: #e8eee5; }
+.itinerary-days > :focus-visible { outline: 2px solid #345d4f; outline-offset: -3px; }
+.rail-itinerary .itinerary-days { position: sticky; top: 0; z-index: 2; }
+.rail-itinerary .itinerary-days + ol > li { scroll-margin-top: 4.5rem; }
+.explorer-details article:has(.itinerary-reader) { min-width: 0; }
+@media screen { .itinerary-print { display: none; } }
+@media print { .itinerary-reader, .itinerary-days { display: none; } }
+@media (prefers-reduced-motion: reduce) { html:has(.itinerary-days) { scroll-behavior: auto; } }

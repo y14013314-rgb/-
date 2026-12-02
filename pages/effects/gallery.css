@@ -1,0 +1,32 @@
+.rail-photos .tour-photos { position: relative; }
+.view-product-photos {
+  position: absolute;
+  z-index: 2;
+  top: 1rem;
+  right: max(1rem, 4%);
+  min-height: 44px;
+  padding: 0.55rem 1rem;
+  border: 1px solid #ffffffa6;
+  border-radius: 999px;
+  background: #142d29ec;
+  color: white;
+  font: 600 0.875rem/1.25 system-ui, sans-serif;
+  cursor: zoom-in;
+}
+.view-product-photos:focus-visible, .enlarge-product-photo:focus-visible { outline: 3px solid #d8ac71; outline-offset: 3px; }
+.enlarge-product-photo { display: block; cursor: zoom-in; }
+.pswp__photo-credit {
+  position: absolute;
+  inset: auto 1rem max(0.75rem, env(safe-area-inset-bottom));
+  width: fit-content;
+  max-width: calc(100% - 2rem);
+  margin-inline: auto;
+  padding: 0.35rem 0.7rem;
+  border-radius: 4px;
+  background: #122622e6;
+  color: #fff;
+  font: 0.875rem/1.4 system-ui, sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+.pswp__photo-credit:empty { display: none; }

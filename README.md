@@ -12,6 +12,11 @@ Public content is embedded into worker/index.js by the build. dist/ is generated
 
 ## Cloudflare Pages local pilot
 
+Card, gallery, voyage, itinerary and live inquiry effects are authored in `pages/effects/`.
+The homepage camera and text transitions use `public/home-v1.css`. Day navigation uses the published day labels and keeps explicitly grouped days together.
+After editing them, run `npm ci --prefix pages/effects` and `npm run build --prefix pages/effects`.
+Include the generated `public/effects/` assets with the source so the Pages build can serve them directly.
+
 Run from this repository. The build writes `pages-dist/` and generates the Baiyun
 card and detail from `content/products/baiyun.json`. This preview output has
 `noindex` and leaves out the legacy admin and quote pages.

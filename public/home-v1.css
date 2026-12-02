@@ -49,6 +49,16 @@ body.home-v1 .home-hero-copy{padding-block:55px 130px}
 body.home-v1 .home-hero-title{font-size:clamp(64px,7.3vw,108px);line-height:1.04;letter-spacing:-3px;margin:0 0 28px;max-width:1000px;color:white}
 body.home-v1 .home-hero-title em{color:#ebd1af}
 body.home-v1 .home-hero-lede{font-size:16px;margin-bottom:32px;max-width:520px}
+@media (prefers-reduced-motion:no-preference){
+  .home-slide.is-active>img{animation:home-camera 4.8s cubic-bezier(.18,.55,.35,1) both}
+  .home-slide.is-active .home-hero-copy>*{animation:home-copy-in .65s ease-out backwards}
+  .home-slide.is-active .home-hero-title{animation-delay:.06s}
+  .home-slide.is-active .home-hero-lede{animation-delay:.13s}
+  .home-slide.is-active .home-button{animation-delay:.2s}
+  .home-slide:not(.is-active)>img{transform:scale(1.035) translateX(-.35%)}
+  @keyframes home-camera{from{transform:none}to{transform:scale(1.035) translateX(-.35%)}}
+  @keyframes home-copy-in{from{opacity:.6;transform:translateY(9px)}to{opacity:1;transform:none}}
+}
 body.home-v1 .home-hero-bottom{position:absolute;bottom:30px;left:0;right:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:25px}
 body.home-v1 .home-hero-note{font-size:9px;letter-spacing:2px}
 body.home-v1 .home-slider-controls{display:flex;align-items:center;gap:12px}
