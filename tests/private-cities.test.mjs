@@ -1,12 +1,30 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {stateFromRows,validLayout} from '../lib/content/private-layout.mjs';
-import {cityNavigation} from '../lib/content/private-cities.mjs';
+import {cityNavigation,homeNavigation} from '../lib/content/private-cities.mjs';
 import {privatePage} from '../lib/content/private-pages.mjs';
 import {catalog} from '../lib/content/catalog-product.mjs';
+import {withHomeCityMenu} from '../lib/content/private-shell.mjs';
 
 const published=product=>({slug:product.slug,published:JSON.stringify(product)});
 const result=(state,path)=>privatePage(state,new URL(path,'https://site.test/private-china-tours/')).split('id="journeys"')[1].split('</section>')[0];
+
+test('homepage navigation keeps city choices separate from six themes and three signature collections',()=>{
+ const menu=homeNavigation(stateFromRows([]));
+ assert(menu.destinations.some(link=>link.title==='Beijing'));
+ assert.deepEqual(menu['travel-styles'].map(link=>link.title),[
+  'Wildlife & Nature','Hiking & Trekking','Culture & Heritage',
+  'Silk Road & Ancient Routes','Off-the-Beaten-Path','Food & Local Life'
+ ]);
+ assert.deepEqual(menu['signature-journeys'].map(link=>link.title),[
+  'Classic China','Discover China Deeper','Extraordinary Journeys'
+ ]);
+ const html=withHomeCityMenu('<details class="private-menu"><summary>Private Tours</summary><div></div></details>',menu);
+ assert.match(html,/href="\/private-china-tours\/travel-styles\/wildlife\/">Wildlife &amp; Nature/);
+ assert.match(html,/href="\/private-china-tours\/signature-journeys\/\?collection=classic#journeys">Classic China/);
+ assert.doesNotMatch(html,/travel-styles\/\?city=/);
+ assert.doesNotMatch(html,/signature-journeys\/\?city=/);
+});
 
 test('each city link is backed by visible guides or matching journeys in its own section',()=>{
  const state=stateFromRows([{slug:'destination-beijing',is_hidden:1}]);
