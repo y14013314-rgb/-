@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {withPageEffects} from '../lib/content/page-effects.mjs';
+import {withHomeCityMenu, withPrivateMenu} from '../lib/content/private-shell.mjs';
 import {entryFor, renderContent} from '../lib/content/catalog-product.mjs';
 import {cruiseDays, dayLabel} from '../pages/effects/day-labels.js';
 
@@ -12,13 +13,25 @@ test('each page loads only the effects for its content, even after repeated rend
   const home = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   const rendered = withPageEffects(home);
   assert.deepEqual(scripts(rendered), ['cards.js', 'inquiry.js']);
-  assert.match(rendered, /home-v1\.css\?v=cinema-1/);
+  assert.match(rendered, /home-v1\.css\?v=cinema-2/);
   assert.equal(withPageEffects(rendered), rendered);
   const destinations = `<head><link rel="canonical" href="${origin}/private-china-tours/destinations/"></head><main><article class="pt-card"></article></main>`;
   assert.deepEqual(scripts(withPageEffects(destinations)), ['cards.js']);
   assert.deepEqual(scripts(withPageEffects(destinations.replace('destinations/', 'travel-styles/'))), []);
   const plain = '<head></head><main>Contact us</main>';
   assert.equal(withPageEffects(plain), plain);
+});
+
+test('homepage city navigation switches layout and hover at the same width', () => {
+  const asset = name => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
+  const rendered = withHomeCityMenu(withPrivateMenu(asset('index.html')), {
+    destinations: [], 'travel-styles': [], 'signature-journeys': []
+  });
+  assert.match(rendered, /href="\/private-tours\.css\?v=city-nav-2"/);
+  assert.match(rendered, /src="\/private-tours\.js\?v=city-nav-2"/);
+  assert.match(asset('home-v1.css'), /@media\(max-width:900px\)\{body\.home-v1 \.home-header nav\{display:none/);
+  assert.match(asset('private-tours.css'), /@media\(max-width:900px\)\{\s*body\.home-v1 \.home-header nav\.open:has\(\.city-nav-list\)/);
+  assert.match(asset('private-tours.js'), /matchMedia\('\(width > 900px\) and \(hover:hover\)'\)/);
 });
 
 test('published cruise and copied rail products keep their own photos and stops', () => {

@@ -3,7 +3,7 @@
  const menu=document.querySelector('.private-menu');
  if(menu){
   const cityList=menu.querySelector('.city-nav-list');
-  const desktop=matchMedia('(min-width:1151px) and (hover:hover)');
+  const desktop=matchMedia('(width > 900px) and (hover:hover)');
   if(cityList){
    const summaries=[menu.firstElementChild,...cityList.querySelectorAll('.city-nav-trigger')];
    for(const summary of summaries){
