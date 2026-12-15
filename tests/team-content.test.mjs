@@ -237,6 +237,23 @@ test('draft privacy, saved preview, publication and revision conflicts',async()=
  p.title='Not yet published';assert.equal((await call('save',{product:p,revision:2})).status,200);
  assert(!(await (await page()).text()).includes('Not yet published'));
 });
+test('Baiyun saves long travel notes and references with gallery edits',async()=>{
+ const {call}=await setup(),{product,revision}=await (await call('product?slug=baiyun')).json();
+ product.planningNote='Booking details. '.repeat(320);
+ product.accessNote='Travel restrictions. '.repeat(260);
+ product.sources=['Long reference. '.repeat(25),...Array.from({length:30},(_,i)=>'Document '+i)];
+ product.galleryUnified=true;
+ product.gallery=[{src:'/assets/trains/baiyun-salon.webp',alt:'Train',credit:''}];
+ assert.equal((await call('save',{product,revision})).status,200);
+ const saved=await (await call('product?slug=baiyun')).json();
+ assert.deepEqual(saved.product,product);
+ const html=await (await call('preview?slug=baiyun')).text();
+ for(const text of [product.planningNote,product.accessNote,...product.sources,product.gallery[0].src])assert(html.includes(text));
+ assert.throws(()=>validateProduct({...product,planningNote:null}),/预订说明/);
+ assert.throws(()=>validateProduct({...product,accessNote:1}),/出行限制说明/);
+ for(const sources of [null,[1],[' ']])assert.throws(()=>validateProduct({...product,sources}),/参考资料/);
+ assert.equal((await call('save',{product:{...product,accessNote:'x'.repeat(250000)},revision:saved.revision})).status,413);
+});
 test('invalid content and script-bearing fields',async()=>{
  const {call}=await setup();const p=structuredClone(seed);p.image.src='javascript:alert(1)';
   assert.throws(()=>validateProduct(p),/封面图片/);assert.equal((await call('save',{product:p,revision:0})).status,400);
