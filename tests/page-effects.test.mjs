@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {withPageEffects} from '../lib/content/page-effects.mjs';
-import {withHomeCityMenu, withPrivateMenu} from '../lib/content/private-shell.mjs';
+import {withGuideMenu, withPrivateMenu} from '../lib/content/private-shell.mjs';
+import {navigationFromRows} from '../lib/content/private-navigation.mjs';
 import {entryFor, renderContent} from '../lib/content/catalog-product.mjs';
 import {cruiseDays, dayLabel} from '../pages/effects/day-labels.js';
 
@@ -22,16 +23,13 @@ test('each page loads only the effects for its content, even after repeated rend
   assert.equal(withPageEffects(plain), plain);
 });
 
-test('homepage city navigation switches layout and hover at the same width', () => {
+test('homepage uses shared top-level controls and updated guide assets', () => {
   const asset = name => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
-  const rendered = withHomeCityMenu(withPrivateMenu(asset('index.html')), {
-    destinations: [], 'travel-styles': [], 'signature-journeys': []
-  });
-  assert.match(rendered, /href="\/private-tours\.css\?v=city-nav-2"/);
-  assert.match(rendered, /src="\/private-tours\.js\?v=city-nav-2"/);
-  assert.match(asset('home-v1.css'), /@media\(max-width:900px\)\{body\.home-v1 \.home-header nav\{display:none/);
-  assert.match(asset('private-tours.css'), /@media\(max-width:900px\)\{\s*body\.home-v1 \.home-header nav\.open:has\(\.city-nav-list\)/);
-  assert.match(asset('private-tours.js'), /matchMedia\('\(width > 900px\) and \(hover:hover\)'\)/);
+  const rendered = withGuideMenu(withPrivateMenu(asset('index.html')), navigationFromRows([]));
+  assert.match(rendered, /href="\/private-tours\.css\?v=site-guide-3"/);
+  assert.match(rendered, /src="\/private-tours\.js\?v=site-guide-3"/);
+  assert.equal((rendered.match(/class="city-nav-trigger"/g)||[]).length,3);
+  assert.doesNotMatch(rendered, /class="private-menu"/);
 });
 
 test('published cruise and copied rail products keep their own photos and stops', () => {

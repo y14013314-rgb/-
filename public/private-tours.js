@@ -1,44 +1,36 @@
 'use strict';
+function markCurrentGuide(){
+ const current=document.querySelector('.pt-back a:last-of-type')?.pathname;
+ const path=location.pathname.startsWith('/journeys/')&&current?current:location.pathname;
+ const [,area,section]=path.split('/');
+ const key=area==='private-china-tours'?section:area==='journeys'?'signature-journeys':['wildlife','experiences','signature-experiences'].includes(area)?'travel-styles':area;
+ const group=[...document.querySelectorAll('#navigation [data-nav-section]')].find(item=>item.dataset.navSection===key);
+ if(!group)return;
+ group.querySelector('summary').setAttribute('aria-current','location');
+ const collection=new URLSearchParams(location.search).get('collection');
+ const link=[...group.querySelectorAll('a')].find(item=>item.pathname===path&&new URLSearchParams(item.search).get('collection')===collection);
+ group.querySelector('a[aria-current]')?.removeAttribute('aria-current');
+ link?.setAttribute('aria-current','page');
+}
+markCurrentGuide();
 {
- const menu=document.querySelector('.private-menu');
- if(menu){
-  const cityList=menu.querySelector('.city-nav-list');
-  const desktop=matchMedia('(width > 900px) and (hover:hover)');
-  if(cityList){
-   const summaries=[menu.firstElementChild,...cityList.querySelectorAll('.city-nav-trigger')];
-   for(const summary of summaries){
-    let hoverTimer;
-    summary.addEventListener('pointerenter',event=>{
-     if(!desktop.matches||event.pointerType!=='mouse')return;
-     const current=cityList.querySelector('details[open]');
-     // Allow a diagonal pointer path across a neighbouring row into the open panel.
-     if(current&&current!==summary.parentElement&&summary.parentElement!==menu)
-      hoverTimer=setTimeout(()=>{summary.parentElement.open=true;},160);
-     else summary.parentElement.open=true;
-    });
-    summary.addEventListener('pointerleave',()=>clearTimeout(hoverTimer));
-    summary.addEventListener('click',event=>{
-     if(desktop.matches&&event.detail&&summary.parentElement.open)event.preventDefault();
-    });
-   }
-   cityList.addEventListener('focusin',event=>{
-    if(desktop.matches&&event.target.matches('.city-nav-trigger:focus-visible'))event.target.parentElement.open=true;
-   });
-   menu.addEventListener('pointerleave',event=>{
-    if(desktop.matches&&event.pointerType==='mouse'&&!menu.querySelector(':focus-visible'))menu.open=false;
-   });
-   menu.addEventListener('focusout',event=>{if(event.relatedTarget&&!menu.contains(event.relatedTarget))menu.open=false;});
-   menu.addEventListener('toggle',()=>{if(!menu.open){const group=cityList.querySelector('details[open]');if(group)group.open=false;}});
-   document.getElementById('menu-toggle')?.addEventListener('click',()=>{menu.open=false;});
-  }
-  document.addEventListener('click',event=>{if(!menu.contains(event.target))menu.open=false;});
-  document.addEventListener('keydown',event=>{
-   if(event.key!=='Escape'||!menu.open)return;
-   const group=cityList?.querySelector('details[open]');
-   const target=group||menu;
-   target.querySelector('summary').focus();
-   target.open=false;
-  });
+ const groups=[...document.querySelectorAll('#navigation [data-nav-section]')];
+ const toggle=document.getElementById('menu-toggle');
+ const desktopMouse=event=>event.pointerType==='mouse'&&(!toggle||getComputedStyle(toggle).display==='none');
+ for(const group of groups){
+  const trigger=group.querySelector('summary');
+  group.addEventListener('pointerenter',event=>{if(desktopMouse(event))group.open=true;});
+  group.addEventListener('pointerleave',event=>{if(desktopMouse(event)&&!group.querySelector(':focus-visible'))group.open=false;});
+  trigger.addEventListener('click',event=>{if(event.detail&&desktopMouse(event)&&group.open)event.preventDefault();});
+  group.addEventListener('focusout',event=>{if(event.relatedTarget&&!group.contains(event.relatedTarget))group.open=false;});
+  group.addEventListener('keydown',event=>{if(group.open&&event.key==='Escape'){trigger.focus();group.open=false;}});
+  document.addEventListener('click',event=>{if(!group.contains(event.target))group.open=false;});
+ }
+ const query=new URLSearchParams(location.search);
+ const selected=groups.find(group=>group.dataset.navSection===query.get('guide'));
+ if(selected&&query.has('layout-preview')&&document.querySelector('.guide-edit')){
+  if(toggle&&getComputedStyle(toggle).display!=='none'&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();
+  selected.open=true;
  }
 }
 
@@ -88,6 +80,7 @@ if(journeyResults){
    }
    if(request.signal.aborted)return;
    if(clicked&&url.href!==location.href)history.pushState(null,'',url.href);
+   markCurrentGuide();
    journeyResults.replaceChildren(...section.cloneNode(true).childNodes);
    journeyResults.querySelectorAll('.pt-slider').forEach(mountSlider);
    if(clicked){journeyResults.focus({preventScroll:true});journeyResults.scrollIntoView({behavior:'instant',block:'start'});}

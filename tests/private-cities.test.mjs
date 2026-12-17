@@ -1,40 +1,25 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {stateFromRows,validLayout} from '../lib/content/private-layout.mjs';
-import {cityNavigation,homeNavigation} from '../lib/content/private-cities.mjs';
+import {groupsByCity} from '../lib/content/private-cities.mjs';
+import {layoutKey,privateNavigation,navigationFromRows} from '../lib/content/private-navigation.mjs';
 import {privatePage} from '../lib/content/private-pages.mjs';
 import {catalog} from '../lib/content/catalog-product.mjs';
-import {withHomeCityMenu} from '../lib/content/private-shell.mjs';
+import {onRequest as sharedHeader} from '../functions/_middleware.js';
+import {shell,withPrivateMenu} from '../lib/content/private-shell.mjs';
+const bySection=groups=>Object.fromEntries(groups.map(group=>[group.key,group.links]));
 
 const published=product=>({slug:product.slug,published:JSON.stringify(product)});
 const result=(state,path)=>privatePage(state,new URL(path,'https://site.test/private-china-tours/')).split('id="journeys"')[1].split('</section>')[0];
 
-test('homepage navigation keeps city choices separate from six themes and three signature collections',()=>{
- const menu=homeNavigation(stateFromRows([]));
- assert(menu.destinations.some(link=>link.title==='Beijing'));
- assert.deepEqual(menu['travel-styles'].map(link=>link.title),[
-  'Wildlife & Nature','Hiking & Trekking','Culture & Heritage',
-  'Silk Road & Ancient Routes','Off-the-Beaten-Path','Food & Local Life'
- ]);
- assert.deepEqual(menu['signature-journeys'].map(link=>link.title),[
-  'Classic China','Discover China Deeper','Extraordinary Journeys'
- ]);
- const html=withHomeCityMenu('<details class="private-menu"><summary>Private Tours</summary><div></div></details>',menu);
- assert.match(html,/href="\/private-china-tours\/travel-styles\/wildlife\/">Wildlife &amp; Nature/);
- assert.match(html,/href="\/private-china-tours\/signature-journeys\/\?collection=classic#journeys">Classic China/);
- assert.doesNotMatch(html,/travel-styles\/\?city=/);
- assert.doesNotMatch(html,/signature-journeys\/\?city=/);
-});
-
-test('each city link is backed by visible guides or matching journeys in its own section',()=>{
+test('destinations show visible city guides and existing city-filter URLs still resolve',()=>{
  const state=stateFromRows([{slug:'destination-beijing',is_hidden:1}]);
  state.layout.destinations.find(guide=>guide.id==='xian').title='Xi’an Travel Guide';
- const menu=cityNavigation(state),guideNames=menu.destinations.map(link=>link.title);
+ const menu=bySection(privateNavigation(state.layout)),guideNames=menu.destinations.map(link=>link.title);
  assert(guideNames.includes('Xi’an'));assert(guideNames.includes('Yangshuo'));
- assert(!guideNames.includes('Beijing'));assert(!guideNames.includes('Tibet'));
+ assert(guideNames.includes('Beijing'));assert(!state.originals.beijing);assert(!guideNames.includes('Tibet'));
  for(const section of ['travel-styles','signature-journeys']){
-  assert.equal(new Set(menu[section].map(link=>link.href)).size,menu[section].length);
-  for(const {href} of menu[section])assert.match(result(state,href),/class="pt-card"/);
+  for(const city of groupsByCity(state,section).keys())assert.match(result(state,`${section}/?city=${city}`),/class="pt-card"/);
  }
  assert.match(result(state,'travel-styles/?city=chengdu'),/Food &amp; Local Life/);
  assert.doesNotMatch(result(state,'travel-styles/?city=chengdu'),/\/journeys\/china-cultural-discovery\//);
@@ -49,7 +34,7 @@ test('city recognition and route changes follow separate publication steps and w
  const layoutRow={slug:'@private-tours-layout',draft:JSON.stringify(layout)};
  const signature={...catalog['icons-natural-wonders'].product,privateEditorial:{route:"Sanya\nXi'an\nSanya"}};
  const routeRow={slug:signature.slug,draft:JSON.stringify(signature)};
- const hasSanya=rows=>cityNavigation(stateFromRows(rows))['signature-journeys'].some(link=>link.title==='Sanya');
+ const hasSanya=rows=>groupsByCity(stateFromRows(rows),'signature-journeys').has('sanya');
  assert(validLayout(layout));assert(!hasSanya([layoutRow,routeRow]));
  assert(!hasSanya([layoutRow,published(signature)]));
  layoutRow.published=layoutRow.draft;
@@ -70,5 +55,60 @@ test('a style can include an edited multi-city destination guide and only its di
  assert.match(result(state,'travel-styles/?city=suzhou'),/Food &amp; Local Life/);
  assert.match(result(state,'travel-styles/?city=suzhou'),/\/destinations\/shanghai\//);
  state.layout.themes=state.layout.themes.filter(id=>id!=='food');
- assert(!cityNavigation(state)['travel-styles'].some(city=>city.title==='Suzhou'));
+ assert(!groupsByCity(state,'travel-styles').has('suzhou'));
+});
+
+test('navigation uses each published overview’s own cards, order, and working links',()=>{
+ const state=stateFromRows([]),{layout}=state;
+ layout.themes.reverse();
+ layout.styles.find(item=>item.id===layout.themes[0]).title='Market walks';
+ layout.series.unshift(layout.series.pop());
+ layout.styles.push({...layout.styles[0],id:'extra-style'});layout.themes.push('extra-style');
+ layout.collections.push({...layout.collections[0],id:'extra-series'});layout.series.push('extra-series');
+ const menu=bySection(privateNavigation(layout));
+ assert.equal(menu['travel-styles'].length,6);
+ assert.equal(menu['travel-styles'][0].title,'Market walks');
+ for(const link of menu['travel-styles']){
+  const html=privatePage(state,new URL(link.href,'https://site.test'));
+  assert(html.includes(`<h1>${link.title.replace(/&/g,'&amp;')}</h1>`));
+ }
+ assert.deepEqual(menu['signature-journeys'].map(link=>link.title),['Extraordinary Journeys','Classic China','Discover China Deeper']);
+ for(const link of menu['signature-journeys']){
+  const url=new URL(link.href,'https://site.test');
+  const group=layout.collections.find(item=>item.id===url.searchParams.get('collection'));
+  assert.equal(url.hash,'#journeys');
+  const html=result(state,link.href);
+  for(const key of group.tours)assert(html.includes(state.tours[key].href));
+ }
+});
+
+test('custom city navigation targets published guides independently of retired products and drafts',()=>{
+ const layout=stateFromRows([]).layout;
+ layout.navCities=[{title:'Yangshuo',guide:'guilin'},{title:'Peking',guide:'beijing'}];
+ assert(validLayout(layout));
+ const draft=JSON.stringify(layout),hidden={slug:'destination-beijing',is_hidden:1};
+ assert(!bySection(navigationFromRows([{slug:layoutKey,draft}])).destinations.some(item=>item.title==='Peking'));
+ assert.deepEqual(bySection(navigationFromRows([{slug:layoutKey,published:draft},hidden])).destinations,[
+  {title:'Yangshuo',href:'/private-china-tours/destinations/guilin/'},{title:'Peking',href:'/private-china-tours/destinations/beijing/'}
+ ]);
+ for(const invalid of [{title:'',guide:'beijing'},{title:'Test',guide:'nonexistent'},{title:' yangshuo ',guide:'beijing'}])
+  assert(!validLayout({...layout,navCities:[...layout.navCities,invalid]}));
+});
+
+test('the shared public header also enhances static pages and leaves team pages and assets alone',async()=>{
+ const source=withPrivateMenu(shell('Our Story','','https://site.test/our-story/',''));
+ const layout=stateFromRows([]).layout;
+ layout.styles[0].title='New public theme';
+ const result=async(path,type,body)=>{
+  const db={prepare:()=>({bind:()=>({all:async()=>({results:[{slug:layoutKey,published:JSON.stringify(layout)}]})})})};
+  return sharedHeader({request:new Request('https://site.test'+path),env:{TEAM_DB:db},
+   next:()=>new Response(body,{headers:{'Content-Type':type,ETag:'old'}})});
+ };
+ for(const path of ['/our-story/','/search/','/travel-journal/']){
+  const response=await result(path,'text/html',source),html=await response.text();
+  assert.equal((html.match(/data-nav-section=/g)||[]).length,3);assert(html.includes('New public theme'));
+  assert(!html.includes('class="guide-edit"'));assert.equal(response.headers.get('ETag'),null);
+ }
+ assert.equal(await (await result('/team/','text/html',source)).text(),source);
+ assert.equal(await (await result('/assets/test.css','text/css','body{}')).text(),'body{}');
 });

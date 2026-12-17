@@ -30,6 +30,27 @@ async function setup(){
  const page=collection=>published({env,request:new Request('https://sukhatrip.com/silk-road-luxury-trains/baiyun/'),next:async()=>new Response(collection?'<article class="cruise-collection-card" id="baiyun">original card</article>':'original page')},collection);
  return {env,call,page,sql,token};
 }
+test('a retired product cannot be newly linked and restoring it preserves the last publication and its pending draft',async()=>{
+ const {call,env,token}=await setup();
+ const api=body=>layoutApi({env,request:new Request(env.SITE_URL+'/api/team/private-layout',{method:body?'POST':'GET',headers:{Origin:env.SITE_URL,Cookie:cookieName+'='+token,'Content-Type':'application/json'},body:body&&JSON.stringify(body)})});
+ const {slug}=await (await call('create',{baseSlug:'classic-china',slug:'two-city-preview',title:'Published route'})).json();
+ let item=await (await call('product?slug='+slug)).json();
+ item.product.destinationNames='Beijing';item.product.journey.route=['Beijing'];
+ item.product.journey.itinerary=[{title:'Second city',description:'Visit Xi’an.'}];
+ let saved=await (await call('save',{product:item.product,revision:item.revision})).json();
+ await call('publish',{slug,revision:saved.revision});
+ const choices=await (await api()).json();
+ assert.deepEqual(choices.layout.destinations.filter(place=>place.tours.includes(slug)).map(place=>place.id),['beijing','xian']);
+ item=await (await call('product?slug='+slug)).json();item.product.title='Unpublished draft';
+ saved=await (await call('save',{product:item.product,revision:item.revision})).json();
+ const hidden=await (await call('unpublish',{slug,revision:saved.revision})).json();
+ choices.layout.styles[0].tours.push(slug);
+ assert.equal((await api({action:'save',revision:choices.revision,layout:choices.layout})).status,409);
+ const retired=await (await api()).json();assert(!retired.tours[slug]);assert(retired.layout.destinations[0].tours.includes(slug));
+ assert.equal((await call('restore',{slug,revision:hidden.revision})).status,200);
+ const restored=await (await api()).json();assert.equal(restored.tours[slug].title,'Published route');
+ assert.equal((await (await call('product?slug='+slug)).json()).product.title,'Unpublished draft');
+});
 test('each product category supports adding, previewing, publishing and removing related products',async()=>{
  const {env,token}=await setup();
  const api=body=>layoutApi({env,request:new Request(env.SITE_URL+'/api/team/private-layout',{method:body?'POST':'GET',headers:{Origin:env.SITE_URL,Cookie:cookieName+'='+token,'Content-Type':'application/json'},body:body&&JSON.stringify(body)})});
@@ -593,7 +614,10 @@ test('destination collection preview, published cards and sitemap follow destina
  await call('publish',{slug,revision:1});const live=await (await collection()).text();assert(live.includes('Tibet updated'));assert(live.includes('/destinations/inner-mongolia/'));
  const sitemap=()=>sitemapRequest({env,request:new Request('https://sukhatrip.com/sitemap.xml'),next:async()=>new Response('<urlset><url><loc>https://sukhatrip.com/destinations/tibet/</loc></url></urlset>')});
  assert((await (await sitemap()).text()).includes('/destinations/tibet/'));await call('unpublish',{slug,revision:2});
- assert(!(await (await collection()).text()).includes('href="/destinations/tibet/"'));assert(!(await (await sitemap()).text()).includes('/destinations/tibet/'));
+ assert(!(await (await collection()).text()).includes('href="/destinations/tibet/"'));
+ const afterHide=await (await sitemap()).text();
+ assert(!afterHide.includes('<loc>https://sukhatrip.com/destinations/tibet/</loc>'));
+ assert(afterHide.includes('<loc>https://sukhatrip.com/private-china-tours/destinations/tibet/</loc>'));
  await call('publish',{slug,revision:3});assert((await (await collection()).text()).includes('Tibet updated'));
 });
 
@@ -603,7 +627,7 @@ test('destination films appear below the hero and reject unsafe links and quote 
  const html=renderCatalogProduct(p,'https://sukhatrip.com');assert.match(html,/<\/section><section class="pt-film">/);assert(html.includes('<source src="'+p.videoUrl+'"'));assert(html.includes('data-quote-days="9"'));assert.doesNotMatch(html,/data-film-title=/);
  p.values[field('url').key]='javascript:alert(1)';assert.throws(()=>validateCatalogProduct(p),/HTTPS/);
  p.values[field('url').key]='https://example.test/film';p.values[field('days').key]='0';assert.throws(()=>validateCatalogProduct(p),/天数/);
- const routes=JSON.parse(readFileSync(new URL('../pages-dist/_routes.json',import.meta.url),'utf8'));assert(routes.include.includes('/destinations/*'));
+ const routes=JSON.parse(readFileSync(new URL('../pages-dist/_routes.json',import.meta.url),'utf8'));assert(routes.include.includes('/*'));assert(!routes.exclude.includes('/destinations/*'));
 });
 
 test('all six experience pages publish at their original URLs and update themed cards',async()=>{

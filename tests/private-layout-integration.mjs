@@ -415,7 +415,10 @@ test('destination collection preview, published cards and sitemap follow destina
  await call('publish',{slug,revision:1});const live=await (await collection()).text();assert(live.includes('Tibet updated'));assert(live.includes('/destinations/inner-mongolia/'));
  const sitemap=()=>sitemapRequest({env,request:new Request('https://sukhatrip.com/sitemap.xml'),next:async()=>new Response('<urlset><url><loc>https://sukhatrip.com/destinations/tibet/</loc></url></urlset>')});
  assert((await (await sitemap()).text()).includes('/destinations/tibet/'));await call('unpublish',{slug,revision:2});
- assert(!(await (await collection()).text()).includes('href="/destinations/tibet/"'));assert(!(await (await sitemap()).text()).includes('/destinations/tibet/'));
+ assert(!(await (await collection()).text()).includes('href="/destinations/tibet/"'));
+ const afterHide=await (await sitemap()).text();
+ assert(!afterHide.includes('<loc>https://sukhatrip.com/destinations/tibet/</loc>'));
+ assert(afterHide.includes('<loc>https://sukhatrip.com/private-china-tours/destinations/tibet/</loc>'));
  await call('publish',{slug,revision:3});assert((await (await collection()).text()).includes('Tibet updated'));
 });
 
@@ -425,7 +428,7 @@ test('destination films use the existing play button and reject unsafe links and
  const html=renderCatalogProduct(p,'https://sukhatrip.com');assert(html.includes('data-film-src="'+p.videoUrl+'"'));assert(html.includes('data-quote-days="9"'));assert(!html.includes('<video'));
  p.values[field('url').key]='javascript:alert(1)';assert.throws(()=>validateCatalogProduct(p),/HTTPS/);
  p.values[field('url').key]='https://example.test/film';p.values[field('days').key]='0';assert.throws(()=>validateCatalogProduct(p),/天数/);
- const routes=JSON.parse(readFileSync(new URL('../pages-dist/_routes.json',import.meta.url),'utf8'));assert(routes.include.includes('/destinations/*'));
+ const routes=JSON.parse(readFileSync(new URL('../pages-dist/_routes.json',import.meta.url),'utf8'));assert(routes.include.includes('/*'));assert(!routes.exclude.includes('/destinations/*'));
 });
 
 test('all six experience pages publish at their original URLs and update themed cards',async()=>{

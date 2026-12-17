@@ -25,6 +25,7 @@ async function saveDraft(){
  dirty=false;$('message').textContent='草稿已保存。请预览，确认后再发布。';
 }
 async function showUser(user){
+ if(window.location?.search==='?edit=navigation'){window.location.replace('/team/private-tours?view=navigation');return;}
  $('send').hidden=true;$('verify').hidden=true;$('workspace').hidden=false;$('identity').textContent=user.email;
  $('session-title').textContent='登录成功';document.querySelector('main').classList.add('editing');
  if(product&&dirty){$('message').textContent='已重新登录，未保存的修改已保留。请点击保存草稿。';}
@@ -127,6 +128,7 @@ function draw(){
  if(product.price&&!product.price.currency)product.price.currency='CNY';
  if(product.price&&product.price.amount===undefined)product.price.amount=0;
  const groups={basic:[],card:[],media:[],plan:[],content:[],price:[]};
+ if(product.templateSlug)groups.basic.push(`<label>目的地（可填写多个城市）<textarea maxlength="1600" data-path="[&quot;destinationNames&quot;]">${esc(product.destinationNames||'')}</textarea><small>发布时也会匹配路线站点和每日行程中的城市。</small></label>`);
  const gallery=product.galleryUnified?product.gallery:initialGallery;
  if(gallery)groups.media.push(galleryFields(gallery));
  if(editorDefaults.rail){
@@ -141,7 +143,7 @@ function draw(){
  }else if(product.values){
   groups.basic.push(fields(placementChoices.length?{title:product.title,placement:product.placement}:{title:product.title}));
   if(product.journey){const {itinerary,...overview}=product.journey;groups.plan.push('<p>这些内容直接显示在原页面的顶部标签、路线站点和每日折叠列表。一天一项，增删后自动更新天数；已识别的 DAY 行程无需重填。</p>'+fields(overview,['journey'])+planList(itinerary,['journey','itinerary'],'每日行程',fields));}
-  if(editorDefaults.journeyHero)groups.basic.push(fields({heroBack:product.heroBack??'← All signature journeys',heroButton:product.heroButton??'Explore this journey ↓'}));
+  if(editorDefaults.journeyHero)groups.basic.push(fields({heroBack:product.heroBack??'Signature Journeys',heroButton:product.heroButton??'Explore this journey ↓'}));
   if(editorDefaults.privateEditorial){
    const {route,routeLabel,routeNote,days,dayTitle,dayLabel,videoTitle,videoUrl,...ending}={...editorDefaults.privateEditorial,...product.privateEditorial};
    if(editorDefaults.signature)groups.plan.push(fields({route,routeLabel,routeNote,days,dayTitle,dayLabel},['privateEditorial']));
@@ -174,7 +176,7 @@ function draw(){
   }
   groups.content.push((product.journey?'<p>这里仅用于页末补充说明；修改原页面的每日安排，请打开「路线与每日行程」。</p>':'')+fields({sections:product.sections||[]}));
  }else{
-  for(const [key,value]of Object.entries(product)){if(['slug','templateSlug','featured','gallery','galleryUnified','cardCopy','pageCopy','breadcrumbTitle','plan','introPhoto'].includes(key)||(editorDefaults.rail&&['editions','itinerary','price','film','railMedia','railPhotos','inquiryCopy'].includes(key))||(gallery&&key==='image'))continue;const group=['image','film'].includes(key)?'media':key==='price'?'price':['title','localTitle','description','year','days','route','placement'].includes(key)?'basic':'content';groups[group].push(fields({[key]:value}));}
+  for(const [key,value]of Object.entries(product)){if(['slug','templateSlug','destinationNames','featured','gallery','galleryUnified','cardCopy','pageCopy','breadcrumbTitle','plan','introPhoto'].includes(key)||(editorDefaults.rail&&['editions','itinerary','price','film','railMedia','railPhotos','inquiryCopy'].includes(key))||(gallery&&key==='image'))continue;const group=['image','film'].includes(key)?'media':key==='price'?'price':['title','localTitle','description','year','days','route','placement'].includes(key)?'basic':'content';groups[group].push(fields({[key]:value}));}
  }
  if(editorDefaults.plan){
   groups.basic.push(fields({breadcrumbTitle:product.breadcrumbTitle??editorDefaults.breadcrumbTitle??''}));
@@ -202,22 +204,38 @@ function draw(){
  $('fields').querySelectorAll('[data-gallery-remove]').forEach(button=>button.onclick=()=>{if(gallery.length<=1||!confirm('删除这张产品图片？保存并发布后才影响官网。'))return;at(['gallery']).splice(Number(button.dataset.galleryRemove),1);dirty=true;draw();});
  $('fields').querySelectorAll('[data-gallery-move]').forEach(button=>button.onclick=()=>{const items=at(['gallery']),index=Number(button.dataset.galleryMove),target=index+Number(button.dataset.direction);if(target<0||target>=items.length)return;[items[index],items[target]]=[items[target],items[index]];dirty=true;draw();});
 }
-async function loadProduct(slug=selectedSlug){const v=await api('product?slug='+encodeURIComponent(slug));selectedSlug=slug;$('product-select').value=slug;product=v.product;editorDefaults=v.editor||{};initialGallery=v.gallery||null;placementChoices=v.placements||[];fieldSpecs=v.fields||[];existingVideos=v.videos||[];revision=v.revision;dirty=false;draw();$('live-link').href=v.url;$('delete-product').hidden=!v.canDelete;$('delete-product').disabled=!v.canPublish||Boolean(v.publishedAt&&!v.hidden);$('unpublish').hidden=!v.canUnpublish;$('unpublish').disabled=!v.canPublish||v.hidden;$('preview').href='/api/team/preview?slug='+encodeURIComponent(selectedSlug);$('preview').textContent=editorDefaults.collection?'预览栏目页 ↗':'预览产品详情 ↗';$('preview-position').hidden=!v.collectionPreviewUrl;$('preview-position').href=v.collectionPreviewUrl||'#';$('publish').disabled=!v.canPublish;document.querySelectorAll('[data-product]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.product===selectedSlug)));$('publication').textContent=v.hidden?'已下架；保存后重新发布即可上架。':v.publishedAt?'最近发布：'+new Date(v.publishedAt).toLocaleString('zh-CN'):'尚未通过后台发布，官网仍使用原内容。';}
+async function loadProduct(slug=selectedSlug){const v=await api('product?slug='+encodeURIComponent(slug));selectedSlug=slug;$('product-select').value=slug;product=v.product;editorDefaults=v.editor||{};initialGallery=v.gallery||null;placementChoices=v.placements||[];fieldSpecs=v.fields||[];existingVideos=v.videos||[];revision=v.revision;dirty=false;draw();$('live-link').href=v.url;$('delete-product').hidden=!v.canDelete;$('delete-product').disabled=!v.canPublish||Boolean(v.publishedAt&&!v.hidden);$('unpublish').hidden=!v.canUnpublish;$('unpublish').disabled=!v.canPublish||v.hidden;$('preview').href='/api/team/preview?slug='+encodeURIComponent(selectedSlug);$('preview').textContent=editorDefaults.collection?'预览栏目页 ↗':'预览产品详情 ↗';$('preview-position').hidden=!v.collectionPreviewUrl;$('preview-position').href=v.collectionPreviewUrl||'#';$('publish').disabled=!v.canPublish;document.querySelectorAll('[data-product]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.product===selectedSlug)));
+ $('restore-product').hidden=!v.hidden||(!v.publishedAt&&v.canDelete);$('restore-product').disabled=!v.canPublish;
+ $('publication').textContent=v.hidden?'已下架，可恢复上架或发布已保存的草稿。':v.publishedAt?'最近发布：'+new Date(v.publishedAt).toLocaleString('zh-CN'):'尚未通过后台发布，官网仍使用原内容。';}
 $('editor').onsubmit=e=>{e.preventDefault();action(e.target,saveDraft);};
+$('restore-product').onclick=()=>{if(dirty){$('message').textContent='请先保存草稿。';return;}if(!confirm('恢复此产品最近一次上架时的内容和已有的关联？'))return;action($('editor'),async()=>{await api('restore',{slug:selectedSlug,revision});await loadProducts();await loadProduct();$('message').textContent='已恢复上架。';});};
+$('match-destinations').onclick=()=>{if(!confirm('按已发布内容重新匹配所有已上架新品的目的地？'))return;action($('workspace'),async()=>{const result=await api('match-destinations',{});$('message').textContent=`已检查 ${result.checked} 个新品，更新 ${result.updated} 个产品的目的地关联。`;});};
 $('preview').onclick=e=>{if(dirty){e.preventDefault();$('message').textContent='请先保存草稿，再打开预览。';}};
 $('preview-position').onclick=$('preview').onclick;
-$('publish').onclick=()=>{if(dirty){$('message').textContent='请先保存草稿并预览。';return;}if(!confirm('确认将当前所选产品的已保存草稿发布到正式官网？'))return;action($('editor'),async()=>{const v=await api('publish',{revision,slug:selectedSlug});revision=v.revision;$('publication').textContent='最近发布：'+new Date(v.published_at).toLocaleString('zh-CN');$('message').textContent='已发布。可点击“查看官网”核对。';$('unpublish').disabled=selectedSlug==='homepage';$('delete-product').disabled=true;await loadProducts();});};
+$('publish').onclick=()=>{if(dirty){$('message').textContent='请先保存草稿并预览。';return;}if(!confirm('发布当前产品已保存的草稿？'))return;action($('editor'),async()=>{await api('publish',{revision,slug:selectedSlug});await loadProducts();await loadProduct();$('message').textContent='已发布。可点击“查看官网”核对。';});};
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 
 async function loadMembers(){const v=await api('members');$('member-list').innerHTML=v.members.map(m=>`<p>${esc(m.email)} · ${m.active?'已授权':'已停用'} <button type="button" data-member="${esc(m.email)}" data-active="${m.active?'0':'1'}">${m.active?'停用':'恢复'}</button></p>`).join('')||'<p>尚未添加同事。</p>';$('member-list').querySelectorAll('[data-member]').forEach(b=>b.onclick=()=>{if(!confirm(b.dataset.active==='0'?'停用后该同事将无法继续访问后台，确定？':'恢复该同事的编辑权限？'))return;action($('members'),async()=>{await api('members',{email:b.dataset.member,active:b.dataset.active==='1'});await loadMembers();$('message').textContent='成员权限已更新。';});});}
 $('member-form').onsubmit=e=>{e.preventDefault();action(e.target,async()=>{await api('members',{email:$('member-email').value,active:true});$('member-email').value='';await loadMembers();$('message').textContent='已授权。同事可使用自己的邮箱验证码登录；可以编辑、预览并自行发布。';});};
-async function loadProducts(){const v=await api('products');const option=p=>`<option value="${esc(p.slug)}">${esc(categoryNames[p.category]||'产品')} · ${esc(p.localName?p.localName+' · ':'')}${esc(p.label)}</option>`;$('create-template').innerHTML=v.templates.map(option).join('');$('product-select').innerHTML=v.products.map(option).join('');$('product-select').value=selectedSlug;
- $('product-cards').innerHTML=v.products.map(p=>`<button type="button" class="product-card" data-product="${esc(p.slug)}" aria-pressed="${p.slug===selectedSlug}"><img src="${esc(p.image||'')}" alt="" loading="lazy"><span><strong>${esc(p.localName?p.localName+' · ':'')}${esc(p.label)}</strong><small>${esc(categoryNames[p.category]||'产品')} · ${p.hidden?'已下架':p.publishedAt?'已发布':p.isNew?'草稿 · 未上架':'现有官网页面'}</small></span></button>`).join('');
- $('product-cards').querySelectorAll('[data-product]').forEach(b=>b.onclick=()=>{$('product-select').value=b.dataset.product;$('product-select').onchange();});$('product-search').oninput();}
+async function loadProducts(){
+ const data=await api('products'),visible=data.products.filter(item=>!item.hidden),hidden=data.products.filter(item=>item.hidden);
+ const option=p=>`<option value="${esc(p.slug)}">${esc(categoryNames[p.category]||'产品')} · ${esc(p.localName?p.localName+' · ':'')}${esc(p.label)}</option>`;
+ $('create-template').innerHTML=data.templates.map(option).join('');
+ $('product-select').innerHTML=visible.map(option).join('')+hidden.map(item=>option(item).replace('<option ','<option hidden ')).join('');
+ $('product-select').value=selectedSlug;
+ $('hidden-count').textContent=hidden.length;
+ $('match-destinations').disabled=!data.canPublish;
+ const card=p=>`<button type="button" class="product-card" data-product="${esc(p.slug)}" aria-pressed="${p.slug===selectedSlug}"><img src="${esc(p.image||'')}" alt="" loading="lazy"><span><strong>${esc(p.localName?p.localName+' · ':'')}${esc(p.label)}</strong><small>${esc(categoryNames[p.category]||'产品')} · ${p.hidden?'已下架':p.publishedAt?'已发布':p.isNew?'草稿 · 未上架':'现有官网页面'}</small></span></button>`;
+ for(const [id,items] of [['product-cards',visible],['hidden-cards',hidden]]){
+  $(id).innerHTML=items.map(card).join('');
+  $(id).querySelectorAll('[data-product]').forEach(button=>button.onclick=()=>{$('product-select').value=button.dataset.product;$('product-select').onchange();});
+ }
+ $('product-search').oninput();
+}
 $('product-select').onchange=()=>{const value=$('product-select').value;if(dirty&&!confirm('当前修改未保存，确定切换并放弃修改？')){$('product-select').value=selectedSlug;return;}$('product-select').disabled=true;action($('workspace'),async()=>{try{await loadProduct(value);$('message').textContent='已载入产品。';}catch(e){$('product-select').value=selectedSlug;throw e;}finally{$('product-select').disabled=false;}});};
-$('unpublish').onclick=()=>{if(dirty){$('message').textContent='请先保存草稿，再下架。';return;}if(!confirm('下架后官网详情页和产品列表将不再展示此产品。内容会保留，可重新发布。确定下架？'))return;action($('editor'),async()=>{const v=await api('unpublish',{slug:selectedSlug,revision});revision=v.revision;$('publication').textContent='已下架；保存后重新发布即可上架。';await loadProducts();$('unpublish').disabled=true;$('delete-product').disabled=false;$('message').textContent='已下架，内容已保留。';});};
+$('unpublish').onclick=()=>{if(dirty){$('message').textContent='请先保存草稿，再下架。';return;}if(!confirm('下架此产品并保留其内容和历史关联？'))return;action($('editor'),async()=>{await api('unpublish',{slug:selectedSlug,revision});await loadProducts();await loadProduct();$('message').textContent='已下架，内容和关联已保留。';});};
 $('delete-product').onclick=()=>{if(dirty){$('message').textContent='请先保存或放弃未保存的修改，再删除记录。';return;}if(!confirm(`永久删除“${product.title}”的产品记录？删除后将从后台列表移除，且无法恢复。`))return;action($('workspace'),async()=>{await api('delete',{slug:selectedSlug,revision});dirty=false;selectedSlug='baiyun';$('product-search').value='';await loadProducts();await loadProduct();$('message').textContent='记录已永久删除，已从产品列表移除。';});};
-$('product-search').oninput=()=>{const q=$('product-search').value.trim().toLowerCase();$('product-cards').querySelectorAll('[data-product]').forEach(b=>b.hidden=!b.textContent.toLowerCase().includes(q));};
+$('product-search').oninput=()=>{const q=$('product-search').value.trim().toLowerCase();for(const id of ['product-cards','hidden-cards'])$(id).querySelectorAll('[data-product]').forEach(b=>b.hidden=!b.textContent.toLowerCase().includes(q));};
 $('new-product').onclick=()=>{if(dirty&&!confirm('当前修改未保存，请先取消并保存；继续创建不会保存当前修改。继续？'))return;$('create-message').textContent='';$('create-dialog').showModal();};
 $('cancel-create').onclick=()=>$('create-dialog').close();
 $('create-form').onsubmit=e=>{e.preventDefault();const buttons=[...e.target.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);$('create-message').textContent='正在创建…';api('create',{baseSlug:$('create-template').value,title:$('create-title').value,slug:$('create-slug').value}).then(async v=>{await loadProducts();await loadProduct(v.slug);$('create-dialog').close();e.target.reset();$('message').textContent='产品草稿已创建。请替换模板内容、保存并预览，再发布。';}).catch(err=>{$('create-message').textContent=err.message;}).finally(()=>buttons.forEach(b=>b.disabled=false));};

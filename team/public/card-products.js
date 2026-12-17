@@ -11,16 +11,19 @@
  }
  function createOwner(owner){
   const row=document.createElement('details');
-  row.append(element('summary',`${owner.group} · ${owner.title}（${owner.ids.length}）`));
+  const visible=()=>owner.ids.filter(id=>Object.hasOwn(state.tours,id));
+  const title=count=>`${owner.group} · ${owner.title}（${count}）`;
+  row.append(element('summary',title(visible().length)));
   const visits=element('a','预览已保存的关联产品 ↗');
   visits.href=owner.preview;visits.target='_blank';visits.rel='noopener';row.append(visits);
   const list=document.createElement('ul'),select=document.createElement('select'),add=element('button','＋ 添加产品');
   select.setAttribute('aria-label',`${owner.title} 可添加的产品`);row.append(list,select,add);
   function refresh(){
-   row.firstChild.textContent=`${owner.group} · ${owner.title}（${owner.ids.length}）`;
+   const ids=visible();
+   row.firstChild.textContent=title(ids.length);
    list.replaceChildren();
-   for(const id of owner.ids){
-    const item=element('li',state.tours[id]?.title||id),remove=element('button','－ 移出产品');
+   for(const id of ids){
+    const item=element('li',state.tours[id].title),remove=element('button','－ 移出产品');
     remove.type='button';remove.onclick=()=>{owner.ids.splice(owner.ids.indexOf(id),1);changed();};item.append(' ',remove);list.append(item);
    }
    select.replaceChildren(...products.filter(product=>product.id!==owner.self&&!owner.ids.includes(product.id)).map(product=>new Option(`${product.group} · ${product.title}`,product.id)));

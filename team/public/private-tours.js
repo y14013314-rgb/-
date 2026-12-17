@@ -1,6 +1,7 @@
 'use strict';
 (()=>{
  const byId=id=>document.getElementById(id),panel=byId('panel'),status=byId('status');
+ const navigationMode=new URLSearchParams(location.search).get('view')==='navigation';
  let data,layout,dirty=false,busy=false;
  const selected={};
  const node=(tag,value)=>{const el=document.createElement(tag);if(value!==undefined)el.textContent=value;return el;};
@@ -29,22 +30,88 @@
   edit.append(button('添加图片',()=>{if(photos.some(src=>!src)){status.textContent='请先给空白位置选择图片，或删除空白位置。';return;}photos.push('');sync();redraw();},photos.length>=10));
  }
  function ordered(parent,title,ids,choices,groups=[[title,ids]],visibleCount,shared=false){
-  const names=new Map(choices),details=node('div');details.append(node('p',`共 ${ids.length} 张 · 按官网展示顺序排列`));parent.append(details);
-  ids.forEach((id,index)=>{if(visibleCount&&(!index||index===visibleCount))details.append(node('h3',index?'Show More · 展开后显示':'默认显示'));const line=node('div');line.className='card-row';const move=node('details');move.className='move-box';move.append(node('summary','移动到…'));
+  const names=new Map(choices),visible=list=>list.filter(id=>names.has(id)),cards=visible(ids);
+  const details=node('div');details.append(node('p',`共 ${cards.length} 张 · 按官网展示顺序排列`));parent.append(details);
+  cards.forEach((id,index)=>{if(visibleCount&&(!index||index===visibleCount))details.append(node('h3',index?'Show More · 展开后显示':'默认显示'));const line=node('div');line.className='card-row';const move=node('details');move.className='move-box';move.append(node('summary','移动到…'));
    const current=groups.findIndex(group=>group[1]===ids),target=select(groups.map(([label],number)=>[number,label]),current,'目标板块'),position=node('select');position.setAttribute('aria-label','目标位置');
-   const positions=()=>{const list=groups[target.value][1];position.replaceChildren(...Array.from({length:list.length+(list.includes(id)?0:1)},(_,number)=>new Option(`第 ${number+1} 位`,number)));position.value=list===ids?index:0;};target.onchange=positions;positions();
+   const positions=()=>{const list=groups[target.value][1];position.replaceChildren(...Array.from({length:visible(list).length+(list.includes(id)?0:1)},(_,number)=>new Option(`第 ${number+1} 位`,number)));position.value=list===ids?index:0;};target.onchange=positions;positions();
    for(const [caption,control] of [['目标板块',target],['目标位置',position]]){const label=node('label',caption);label.append(control);move.append(label);}
-   move.append(button('确认移动',()=>{const [label,list]=groups[target.value],slot=Number(position.value);ids.splice(index,1);const existing=list.indexOf(id);if(existing>=0)list.splice(existing,1);list.splice(slot,0,id);redraw();status.textContent=`已移到「${label}」第 ${slot+1} 位，尚未保存。`;}));
-   line.append(node('strong',`${index+1}. ${names.get(id)||id}`),move,button('上移',()=>{[ids[index-1],ids[index]]=[ids[index],ids[index-1]];redraw();},!index),button('下移',()=>{[ids[index+1],ids[index]]=[ids[index],ids[index+1]];redraw();},index===ids.length-1),button('从本板块移出',()=>{ids.splice(index,1);redraw();}));details.append(line);});
+   function moveTo(list,slot){
+    if(list!==ids)ids.splice(ids.indexOf(id),1);
+    if(!list.includes(id))list.push(id);
+    const order=visible(list).filter(key=>key!==id);
+    order.splice(slot,0,id);
+    // Reorder only visible slots so delisted products keep their historical positions.
+    let next=0;
+    list.forEach((key,i)=>{if(names.has(key))list[i]=order[next++];});
+    redraw();
+   }
+   move.append(button('确认移动',()=>{const [label,list]=groups[target.value],slot=Number(position.value);moveTo(list,slot);status.textContent=`已移到「${label}」第 ${slot+1} 位，尚未保存。`;}));
+   line.append(node('strong',`${index+1}. ${names.get(id)}`),move,button('上移',()=>moveTo(ids,index-1),!index),button('下移',()=>moveTo(ids,index+1),index===cards.length-1),button('从本板块移出',()=>{ids.splice(ids.indexOf(id),1);redraw();}));details.append(line);});
   const available=choices.filter(([id])=>!ids.includes(id));if(!available.length)return;
   const picker=select(available,undefined,title+'待添加卡片'),row=node('div'),label=node('label','添加已有卡片');row.className='add-row';label.append(picker);row.append(label,button('加入此组',()=>{if(!shared)for(const [,group] of groups){const old=group.indexOf(picker.value);if(old>=0)group.splice(old,1);}ids.push(picker.value);redraw();}));details.append(row);
  }
+ function drawNavigation(){
+  const area=byId('area').value;
+  const cities=area==='destinations',styles=area==='travel-styles';
+  const items=cities?(layout.navCities??structuredClone(data.defaultNavCities)):layout[styles?'themes':'series'];
+  const records=cities?layout.destinations:layout[styles?'styles':'collections'];
+  const limit=styles?6:3;
+  const edit=box(byId('area').selectedOptions[0].textContent);
+  const groups=layout.navGroups,position=groups.findIndex(group=>group.key===area),group=groups[position];
+  field(edit,group,'title','顶栏栏目名称');
+  const targets=[...byId('area').options].map(option=>[`/private-china-tours/${option.value}/`,option.textContent]);
+  const target=select(targets,group.href,'栏目总览链接');
+  target.onchange=()=>{group.href=target.value;changed();};
+  const moveGroup=offset=>{groups.splice(position,1);groups.splice(position+offset,0,group);redraw();};
+  const groupLabel=node('label','栏目总览链接');groupLabel.append(target);
+  edit.append(groupLabel,node('p',`顶栏顺序：${groups.map(item=>item.title).join(' → ')}`),button('栏目前移',()=>moveGroup(-1),position===0),button('栏目后移',()=>moveGroup(1),position===groups.length-1));
+  edit.append(node('p',cities?'每个城市可指定一份目的地指南。移除城市并发布后，访客菜单会同步更新。':`菜单按栏目顺序展示前 ${limit} 项。名称和顺序同步用于对应的官网栏目。`));
+  const mark=()=>{if(cities)layout.navCities=items;changed();};
+  function move(index,offset){
+   const target=index+offset;
+   [items[index],items[target]]=[items[target],items[index]];
+   mark();draw();
+  }
+  items.forEach((value,index)=>{
+   const item=cities?value:records.find(record=>record.id===value);
+   const row=node('fieldset');
+   row.className='nav-editor-row';
+   row.append(node('legend',`第 ${index+1} 位${!cities&&index>=limit?' · 仅栏目显示':''}`));
+   const title=node('label',cities?'城市显示名':'主题英文名'),input=node('input');
+   input.value=item.title;input.maxLength=cities?80:250;
+   input.oninput=()=>{item.title=input.value;mark();};
+   title.append(input);row.append(title);
+   if(cities){
+    const label=node('label','点击后打开的指南');
+    const picker=select(records.map(guide=>[guide.id,guide.title]),item.guide,'点击后打开的指南');
+    picker.onchange=()=>{item.guide=picker.value;mark();};
+    label.append(picker);row.append(label);
+   }else{
+    const targets=styles?records:records.filter(record=>items.includes(record.id));
+    const target=select(targets.map(record=>[record.id,record.title]),item.navTarget||item.id,'子项链接');
+    target.onchange=()=>{item.navTarget=target.value;mark();};
+    const label=node('label','子项链接');label.append(target);row.append(label);
+   }
+   const controls=node('div');
+   controls.append(button('上移',()=>move(index,-1),index===0),button('下移',()=>move(index,1),index===items.length-1));
+   if(cities)controls.append(button('从导览移除',()=>{items.splice(index,1);mark();draw();}));
+   row.append(controls);edit.append(row);
+  });
+  if(cities&&records.length)edit.append(button('添加城市',()=>{
+   items.push({title:'',guide:records[0].id});mark();draw();
+   panel.querySelector('.nav-editor-row:last-of-type input')?.focus();
+  }));
+  byId('preview').href=`/private-china-tours/${area}/?layout-preview=1&guide=${area}`;
+  byId('publish').disabled=dirty||!data.canPublish||!data.revision;
+ }
  function draw(){
+  if(navigationMode){panel.replaceChildren();drawNavigation();return;}
   panel.replaceChildren();const area=byId('area').value,dest=area==='destinations',style=area==='travel-styles',key=dest?'destinations':style?'styles':'collections',items=layout[key];
   const tours=Object.values(data.tours).map(item=>[item.id,`${item.group} · ${item.localName?item.localName+' · ':''}${item.title}`]),choices=items.map(item=>[item.id,item.title]);
   const pages=[['@overview','总览页'],...choices,['@new','＋ 新建资料']],page=selected[key]||'@overview';byId('page').replaceChildren(...pages.map(([id,label])=>new Option(label,id)));byId('page').value=page;
   const names={popular:'热门目的地（默认展示前 6 张）',deep:'深度目的地（默认展示前 3 张）',other:'仅在按地区探索展示',themes:'主题卡片（官网展示前 6 张）',series:'系列卡片',tags:'行程筛选标签',info:'封面与介绍',experiences:'代表性体验',tours:'关联行程',create:'新建资料'};
-  names.cities='首页导航城市';names.copy='总览标题与文案';names.hero='详情首屏与按钮';
+  names.cities='城市识别词表';names.copy='总览标题与文案';names.hero='详情首屏与按钮';
   Object.assign(names,{schedule:'路线与每日行程',film:'视频栏目',ending:'页底规划邀请'});
   const sections=page==='@overview'?(dest?['popular','deep','other','cities']:style?['themes']:['series','tags']):page==='@new'?['create']:dest?['info','experiences','tours']:['info','tours'];
   if(page==='@overview')sections.push('copy');else if(page!=='@new'&&(dest||style))sections.push('hero');
@@ -53,7 +120,8 @@
   const edit=box(names[section]),item=items.find(record=>record.id===page);
   if(section==='cities'){
    field(edit,layout,'cityNames','城市英文名（每行一个）',true);
-   edit.append(node('p','使用目的地名称或线路站点中的英文拼写。发布后，各栏目仅展示有对应内容的城市。'));
+   edit.append(node('p','用于识别指南和行程站点中的城市名。'));
+   const entry=node('a','编辑全站导览中的城市与主题');entry.href='/team/private-tours?view=navigation';edit.append(entry);
   }
   if(section==='copy'){
    const labels={title:'页面标题',intro:'页面简介',popular:'热门目的地标题',deep:'深度目的地标题',region:'地区索引标题',themes:'主题栏标题',collections:'系列栏标题',journeys:'行程栏标题'};
@@ -62,7 +130,7 @@
   if(section==='hero'&&item){
    const group=dest?'Destinations':'Travel Styles';
    const current=item.hero??={};
-   const defaults={eyebrow:'Private Tours / '+group,subtitle:dest?item.region:'Travel Style',back:'← All '+group.toLowerCase(),button:'Explore the story ↓',storyTitle:dest?'Why visit '+item.title+'?':'The Story'};
+   const defaults={eyebrow:'Private Tours / '+group,subtitle:dest?item.region:'Travel Style',back:layout.navGroups.find(item=>item.key===area)?.title??group,button:'Explore the story ↓',storyTitle:dest?'Why visit '+item.title+'?':'The Story'};
    const labels={eyebrow:'首屏小标题',subtitle:'副标题',back:'返回链接文字',button:'首屏按钮文字',storyTitle:'介绍板块标题'};
    for(const key of Object.keys(defaults)){const values={...defaults,...current};const label=node('label',labels[key]),input=node('input');input.value=values[key];input.maxLength=1000;input.oninput=()=>{current[key]=input.value;changed();};label.append(input);edit.append(label);}
   }
@@ -110,10 +178,16 @@
   }
   if(section==='tags'&&tours.length){const filter=edit,pick=select(tours,selected.filter||tours[0][0],'选择行程');filter.append(pick);pick.onchange=()=>{selected.filter=pick.value;draw();};for(const [facet,values] of Object.entries(data.facets)){const group=node('fieldset');group.append(node('legend',({visit:'访华经历',length:'假期长度',interest:'旅行兴趣',season:'适合季节'})[facet]));for(const value of values){const label=node('label',value),input=node('input');input.type='checkbox';input.checked=layout.tags[pick.value]?.[facet].includes(value)||false;input.onchange=()=>{const tags=layout.tags[pick.value]??=Object.fromEntries(Object.keys(data.facets).map(key=>[key,[]]));tags[facet]=input.checked?[...tags[facet],value]:tags[facet].filter(tag=>tag!==value);changed();};label.prepend(input);group.append(label);}filter.append(group);}}
   byId('page').onchange=()=>{selected[key]=byId('page').value;selected.section=null;draw();};byId('section').onchange=()=>{selected.section=byId('section').value;draw();};
-  const preview=new URL('/private-china-tours/'+area+'/'+(item&&(dest||style)?item.id+'/':''),location.origin);preview.searchParams.set('layout-preview','1');if(item&&!dest&&!style)preview.searchParams.set('collection',item.id);if(section==='cities')preview.searchParams.set('city-nav-preview','1');else if(dest&&page==='@overview')preview.hash=section==='other'?'by-region':section;byId('preview').href=preview.href;byId('publish').disabled=dirty||!data.canPublish||!data.revision;
+  const preview=new URL('/private-china-tours/'+area+'/'+(item&&(dest||style)?item.id+'/':''),location.origin);preview.searchParams.set('layout-preview','1');if(item&&!dest&&!style)preview.searchParams.set('collection',item.id);if(section==='cities')preview.searchParams.set('guide',area);else if(dest&&page==='@overview')preview.hash=section==='other'?'by-region':section;byId('preview').href=preview.href;byId('publish').disabled=dirty||!data.canPublish||!data.revision;
  }
- async function api(body){const result=await fetch('/api/team/private-layout',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const json=await result.json();if(!result.ok)throw new Error(json.error||'载入失败');return json;}
+ async function api(body){const result=await fetch('/api/team/private-layout',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const json=await result.json();if(!result.ok){if(navigationMode&&!body&&result.status===401)location.replace('/team/?edit=navigation');throw new Error(json.error||'载入失败');}return json;}
  async function write(action){if(busy||action==='publish'&&!confirm('将已保存的三个栏目布局一起发布到官网？'))return;busy=true;byId('tools').inert=true;try{const result=await api({action,revision:data.revision,...action==='save'?{layout}:{}});data.revision=result.revision;dirty=false;draw();status.textContent=action==='save'?'草稿已保存，尚未发布。':'已发布。';}catch(error){status.textContent=error.message;}finally{busy=false;byId('tools').inert=false;}}
  byId('area').onchange=draw;byId('save').onclick=()=>write('save');byId('publish').onclick=()=>write('publish');window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
+ if(navigationMode){
+  document.title='全站导览 | SUKHA 内容工作台';document.querySelector('h1').textContent='编辑全站导览';
+  document.querySelector('h1 + p').textContent='选择下拉菜单中的栏目，编辑后可先保存草稿并预览。';
+  for(const id of ['page','section'])byId(id).closest('label').hidden=true;
+  byId('preview').textContent='预览已保存的导览 ↗';
+ }
  api().then(result=>{data=result;layout=result.layout;byId('tools').hidden=false;status.textContent='已载入当前布局草稿。';draw();}).catch(error=>status.textContent=error.message+' 请返回内容工作台登录后重试。');
 })();
