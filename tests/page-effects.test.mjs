@@ -26,8 +26,8 @@ test('each page loads only the effects for its content, even after repeated rend
 test('homepage offers three submenus inside a single Private Tours disclosure', () => {
   const asset = name => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
   const rendered = withGuideMenu(withPrivateMenu(asset('index.html')), navigationFromRows([]));
-  assert.match(rendered, /href="\/private-tours\.css\?v=site-guide-4"/);
-  assert.match(rendered, /src="\/private-tours\.js\?v=site-guide-4"/);
+  assert.match(rendered, /href="\/private-tours\.css\?v=site-guide-5"/);
+  assert.match(rendered, /src="\/private-tours\.js\?v=site-guide-5"/);
   assert.equal((rendered.match(/class="city-nav-trigger"/g)||[]).length,3);
   assert.equal((rendered.match(/class="private-menu"/g)||[]).length,1);
   assert.match(rendered, /<summary>Private Tours<\/summary><div class="city-nav-list"><details class="city-nav-group"/);

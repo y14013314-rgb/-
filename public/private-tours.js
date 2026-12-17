@@ -38,7 +38,10 @@ markCurrentGuide();
    if(desktopMouse(event)&&!menu.querySelector(':focus-visible'))closeTimer=setTimeout(()=>{menu.open=false;},160);
   });
   menu.addEventListener('toggle',()=>{if(!menu.open)for(const group of groups)group.open=false;});
-  menu.addEventListener('focusout',event=>{if(event.relatedTarget&&!menu.contains(event.relatedTarget))menu.open=false;});
+  // In the stacked mobile menu, collapsing on focusout moves the next link before click.
+  menu.addEventListener('focusout',event=>{
+   if(event.relatedTarget&&!menu.contains(event.relatedTarget)&&!menu.closest('nav').classList.contains('open'))menu.open=false;
+  });
   document.addEventListener('click',event=>{if(!menu.contains(event.target))menu.open=false;});
   document.addEventListener('keydown',event=>{
    if(event.key!=='Escape'||!menu.open)return;
