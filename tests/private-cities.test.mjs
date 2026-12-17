@@ -106,6 +106,7 @@ test('the shared public header also enhances static pages and leaves team pages 
  };
  for(const path of ['/our-story/','/search/','/travel-journal/']){
   const response=await result(path,'text/html',source),html=await response.text();
+  assert.match(html,/<summary>Private Tours<\/summary><div class="city-nav-list">/);
   assert.equal((html.match(/data-nav-section=/g)||[]).length,3);assert(html.includes('New public theme'));
   assert(!html.includes('class="guide-edit"'));assert.equal(response.headers.get('ETag'),null);
  }
